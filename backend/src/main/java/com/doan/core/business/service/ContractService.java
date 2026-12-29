@@ -1,0 +1,28 @@
+package com.doan.core.business.service;
+
+import com.doan.core.business.dto.contract.*;
+import com.doan.core.business.dto.invoice.InvoiceResponse;
+import com.doan.core.common.data.PageResponse;
+
+import java.util.List;
+
+public interface ContractService {
+
+    PageResponse<ContractResponse> getContracts(ContractFilterRequest filter);
+
+    ContractResponse getContractById(Long contractId);
+
+    List<ContractResponse> getContractHistory(Long contractId);
+
+    ContractResponse createContract(ContractCreateRequest request);
+
+    ContractResponse amendContract(Long contractId, ContractAmendRequest request);
+
+    TerminationPreviewResponse getTerminationPreview(Long contractId);
+
+    InvoiceResponse terminateContract(Long contractId, ContractTerminateRequest request);
+
+    PageResponse<ContractResponse> getMyContracts(TenantContractFilterRequest filter);
+
+    List<ContractResponse> getMyContractHistory(Long contractId);
+}

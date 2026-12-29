@@ -1,0 +1,218 @@
+import React, { useEffect } from 'react';
+import { Modal, Form, Input, Select } from '@/shared/components';
+import { InputNumber } from 'antd';
+import { CreateServiceDto, UtilityService } from '@/shared/types/landlord';
+
+interface ServiceFormModalProps {
+  open: boolean;
+  editingService: UtilityService | null;
+  servicesCount: number;
+  confirmLoading: boolean;
+  onCancel: () => void;
+  onSubmit: (values: CreateServiceDto) => Promise<void>;
+}
+
+export const ServiceFormModal: React.FC<ServiceFormModalProps> = ({
+  open,
+  editingService,
+  servicesCount,
+  confirmLoading,
+  onCancel,
+  onSubmit,
+}) => {
+  const [form] = Form.useForm();
+
+  useEffect(() => {
+    if (open) {
+      form.resetFields();
+      if (editingService) {
+        form.setFieldsValue({
+          name: editingService.name,
+          category: editingService.category || 'OTHER',
+          unit: editingService.unit || 'Tháng',
+          unitPrice: Number(editingService.unitPrice ?? 0),
+          billingMethod: editingService.billingMethod || 'FIXED_PER_ROOM',
+        });
+      } else {
+        form.setFieldsValue({
+          name: '',
+          category: 'OTHER',
+          unit: 'Tháng',
+          billingMethod: 'FIXED_PER_ROOM',
+          unitPrice: 100000,
+        });
+      }
+    }
+  }, [open, editingService, servicesCount]);
+
+  const handleCategoryChange = (cat: string) => {
+    const curName = form.getFieldValue('name');
+    switch (cat) {
+      case 'ELECTRICITY':
+        form.setFieldsValue({
+          name: !curName || curName === 'nước' || curName === 'điện' ? 'Điện sinh hoạt' : curName,
+          unit: 'kWh (Số)',
+          billingMethod: 'METER_INDEX',
+          unitPrice: form.getFieldValue('unitPrice') || 3800,
+        });
+        break;
+      case 'WATER':
+        form.setFieldsValue({
+          name: !curName || curName === 'nước' || curName === 'điện' ? 'Nước sinh hoạt' : curName,
+          unit: 'm³ (Khối)',
+          billingMethod: 'METER_INDEX',
+          unitPrice: form.getFieldValue('unitPrice') || 30000,
+        });
+        break;
+      case 'INTERNET':
+        form.setFieldsValue({
+          name: !curName ? 'Internet Wifi' : curName,
+          unit: 'Phòng/Tháng',
+          billingMethod: 'FIXED_PER_ROOM',
+          unitPrice: form.getFieldValue('unitPrice') || 100000,
+        });
+        break;
+      case 'CLEANING':
+        form.setFieldsValue({
+          name: !curName ? 'Vệ sinh & Rác' : curName,
+          unit: 'Phòng/Tháng',
+          billingMethod: 'FIXED_PER_ROOM',
+          unitPrice: form.getFieldValue('unitPrice') || 50000,
+        });
+        break;
+      case 'PARKING':
+        form.setFieldsValue({
+          name: !curName ? 'Phí gửi xe máy' : curName,
+          unit: 'Xe/Tháng',
+          billingMethod: 'FIXED_PER_UNIT',
+          unitPrice: form.getFieldValue('unitPrice') || 100000,
+        });
+        break;
+      case 'ELEVATOR':
+        form.setFieldsValue({
+          name: !curName ? 'Thang máy' : curName,
+          unit: 'Người/Tháng',
+          billingMethod: 'FIXED_PER_PERSON',
+          unitPrice: form.getFieldValue('unitPrice') || 50000,
+        });
+        break;
+    }
+  };
+
+  const handleFinish = async () => {
+    try {
+      const values = await form.validateFields();
+      const payload = {
+        name: values.name.trim(),
+        category: values.category,
+        unit: values.unit.trim(),
+        unitPrice: Number(values.unitPrice),
+        billingMethod: values.billingMethod,
+      };
+
+      await onSubmit(payload as CreateServiceDto);
+    } catch {
+      // Form validation error is shown inline, mutation error is handled in mutation hook
+    }
+  };
+
+  return (
+    <Modal
+      title={editingService ? `Cập nhật dịch vụ: ${editingService.name}` : 'Thêm dịch vụ'}
+      open={open}
+      onOk={handleFinish}
+      onCancel={onCancel}
+      confirmLoading={confirmLoading}
+      okText={editingService ? 'Cập nhật' : 'Lưu dịch vụ'}
+      cancelText="Hủy"
+      width={820}
+    >
+      <Form form={form} layout="vertical" className="mt-4 space-y-4">
+        {/* SECTION 1: ĐỊNH DANH */}
+        <div className="space-y-3">
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <Form.Item
+                label={<span className="text-stay-text font-medium ">Tên dịch vụ </span>}
+                name="name"
+                rules={[{ required: true, message: 'Vui lòng nhập tên dịch vụ ' }]}
+                className="mb-0"
+              >
+                <Input placeholder="Ví dụ: Điện sinh hoạt, Nước sạch, Wifi..." className="h-10" />
+              </Form.Item>
+
+              <Form.Item
+                label={<span className="text-stay-text font-medium ">Phân loại dịch vụ </span>}
+                name="category"
+                rules={[{ required: true, message: 'Chọn phân loại ' }]}
+                className="mb-0"
+              >
+                <Select
+                  onChange={handleCategoryChange}
+                  className="w-full h-10"
+                  options={[
+                    { label: 'Điện sinh hoạt', value: 'ELECTRICITY' },
+                    { label: 'Nước sinh hoạt', value: 'WATER' },
+                    { label: 'Internet Wifi', value: 'INTERNET' },
+                    { label: 'Vệ sinh & Rác', value: 'CLEANING' },
+                    { label: 'Gửi xe', value: 'PARKING' },
+                    { label: 'Thang máy', value: 'ELEVATOR' },
+                    { label: 'Khác', value: 'OTHER' },
+                  ]}
+                />
+              </Form.Item>
+            </div>
+          </div>
+        </div>
+
+        {/* SECTION 2: ĐƠN GIÁ & CÁCH THU */}
+        <div className="space-y-3 pt-4 border-t border-stay-border-subtle">
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <Form.Item
+                label={<span className="text-stay-text font-medium ">Đơn vị tính </span>}
+                name="unit"
+                rules={[{ required: true, message: 'Nhập đơn vị tính ' }]}
+                className="mb-0"
+              >
+                <Input placeholder="kWh (Số), m³, Phòng/Tháng..." className="h-10" />
+              </Form.Item>
+
+              <Form.Item
+                label={<span className="text-stay-text font-medium ">Đơn giá (VNĐ) </span>}
+                name="unitPrice"
+                rules={[{ required: true, message: 'Nhập đơn giá ' }]}
+                className="mb-0"
+              >
+                <InputNumber
+                  min={0}
+                  step={1000}
+                  className="w-full h-10 pt-1 font-medium"
+                  formatter={(val) => `${val}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}
+                  parser={(val) => (val ? Number(val.replace(/,/g, '')) : 0) as any}
+                />
+              </Form.Item>
+
+              <Form.Item
+                label={<span className="text-stay-text font-medium ">Hình thức thu phí </span>}
+                name="billingMethod"
+                rules={[{ required: true, message: 'Chọn hình thức thu ' }]}
+                className="mb-0"
+              >
+                <Select
+                  className="w-full h-10"
+                  options={[
+                    { label: 'Theo công tơ', value: 'METER_INDEX' },
+                    { label: 'Cố định theo phòng', value: 'FIXED_PER_ROOM' },
+                    { label: 'Theo số người ở', value: 'FIXED_PER_PERSON' },
+                    { label: 'Theo số lượng phát sinh', value: 'FIXED_PER_UNIT' },
+                  ]}
+                />
+              </Form.Item>
+            </div>
+          </div>
+        </div>
+      </Form>
+    </Modal>
+  );
+};

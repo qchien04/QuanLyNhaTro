@@ -1,0 +1,31 @@
+package com.doan.core.business.controller.landlord;
+
+import com.doan.core.business.dto.dashboard.LandlordDashboardFilterRequest;
+import com.doan.core.business.dto.dashboard.LandlordDashboardResponse;
+import com.doan.core.business.service.DashboardService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("/api/v1/landlord/dashboard")
+@RequiredArgsConstructor
+@SecurityRequirement(name = "BearerAuth")
+@PreAuthorize("hasAnyRole('LANDLORD', 'ADMIN')")
+@Tag(name = "Dashboard thống kê chủ trọ", description = "Theo dõi doanh thu, tỷ lệ lấp đầy phòng, số phòng trống và hóa đơn nợ cước")
+public class LandlordDashboardController {
+
+    private final DashboardService dashboardService;
+
+    @GetMapping
+    @Operation(summary = "Xem thống kê tổng quan chủ trọ", description = "Lấy các chỉ số KPI: Doanh thu tháng, tỷ lệ lấp đầy, số phòng trống, số khách thuê và sự cố chờ xử lý")
+    public ResponseEntity<LandlordDashboardResponse> getDashboard(
+            @ModelAttribute LandlordDashboardFilterRequest filter) {
+        LandlordDashboardResponse stats = dashboardService.getDashboardStats(filter);
+        return ResponseEntity.ok(stats);
+    }
+}

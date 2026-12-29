@@ -1,0 +1,104 @@
+package com.doan.core.business.controller.landlord;
+
+import com.doan.core.business.dto.storage.SecureFileResource;
+import com.doan.core.business.dto.verification.LandlordVerificationResponse;
+import com.doan.core.business.entity.LandlordVerificationType;
+import com.doan.core.business.service.LandlordVerificationService;
+import com.doan.core.common.security.SecurityUtils;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import lombok.RequiredArgsConstructor;
+import org.springframework.core.io.Resource;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+
+@RestController
+@RequestMapping("/api/v1/landlord/verification")
+@RequiredArgsConstructor
+@SecurityRequirement(name = "BearerAuth")
+@PreAuthorize("isAuthenticated()")
+@Tag(name = "Xác minh chủ trọ", description = "APIs nộp hồ sơ xác minh, xem trạng thái và tải ảnh tài liệu an toàn")
+public class LandlordVerificationController {
+
+    private final LandlordVerificationService verificationService;
+
+    @PostMapping(value = "/submit", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Operation(summary = "Nộp hồ sơ xác minh quyền chủ trọ",
+            description = "Tải lên các ảnh giấy tờ nhà đất hoặc hợp đồng ủy quyền để ban quản trị duyệt cấp huy hiệu Chủ trọ xác minh.")
+    public ResponseEntity<LandlordVerificationResponse> submitVerification(
+            @Parameter(description = "Loại tài liệu xác minh (OWNERSHIP_CERTIFICATE hoặc AUTHORIZATION_CONTRACT)", required = true)
+            @RequestParam("verificationType") LandlordVerificationType verificationType,
+            @Parameter(description = "Địa chỉ bất động sản / nhà trọ")
+            @RequestParam(value = "propertyAddress", required = false) String propertyAddress,
+            @Parameter(description = "Số hiệu giấy tờ / Số hợp đồng")
+            @RequestParam(value = "documentNumber", required = false) String documentNumber,
+            @Parameter(description = "Ghi chú bổ sung")
+            @RequestParam(value = "notes", required = false) String notes,
+            @Parameter(description = "Danh sách tệp tin hình ảnh giấy tờ (ít nhất 1 ảnh)", required = true)
+            @RequestPart("files") List<MultipartFile> files) {
+
+        Long currentUserId = SecurityUtils.getCurrentUserId();
+        LandlordVerificationResponse response = verificationService.submitVerification(
+                currentUserId, verificationType, propertyAddress, documentNumber, notes, files
+        );
+        return ResponseEntity.ok(response);
+    }
+
+    @GetMapping("/status")
+    @Operation(summary = "Xem trạng thái và hồ sơ xác minh mới nhất của chủ trọ",
+            description = "Trả về trạng thái hiện tại (UNVERIFIED, PENDING, VERIFIED, REJECTED) kèm danh sách ảnh đã gửi.")
+    public ResponseEntity<LandlordVerificationResponse> getStatus() {
+        Long currentUserId = SecurityUtils.getCurrentUserId();
+        LandlordVerificationResponse response = verificationService.getVerificationStatus(currentUserId);
+        return ResponseEntity.ok(response);
+    }
+
+    @GetMapping("/document/{fileKey}")
+    @Operation(summary = "Xem trực tiếp ảnh tài liệu xác minh",
+            description = "Truy xuất tệp tin hình ảnh từ vùng lưu trữ riêng tư. Cho phép chủ sở hữu tài liệu hoặc Admin xem.")
+    public ResponseEntity<Resource> viewDocument(
+            @PathVariable String fileKey) {
+
+        Long currentUserId = SecurityUtils.getCurrentUserId();
+        String role = SecurityUtils.getCurrentUserRole();
+        SecureFileResource fileResource = verificationService.loadDocumentForView(
+                currentUserId, role, fileKey
+        );
+        return fileResource.toInlineResponse();
+    }
+
+    @GetMapping("/download/{fileKey}")
+    @Operation(summary = "Tải xuống tệp tin tài liệu xác minh an toàn")
+    public ResponseEntity<Resource> downloadDocument(
+            @PathVariable String fileKey) {
+
+        Long currentUserId = SecurityUtils.getCurrentUserId();
+        String role = SecurityUtils.getCurrentUserRole();
+        SecureFileResource fileResource = verificationService.loadDocumentForDownload(
+                currentUserId, role, fileKey
+        );
+
+        String encodedFilename = URLEncoder.encode(fileResource.getOriginalFilename(), StandardCharsets.UTF_8)
+                .replace("+", "%20");
+
+        return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_OCTET_STREAM)
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + encodedFilename + "\"")
+                .header(HttpHeaders.CACHE_CONTROL, "private, no-cache, no-store, must-revalidate")
+                .header(HttpHeaders.PRAGMA, "no-cache")
+                .header(HttpHeaders.EXPIRES, "0")
+                .header("X-Content-Type-Options", "nosniff")
+                .body(fileResource.getResource());
+    }
+}
+
